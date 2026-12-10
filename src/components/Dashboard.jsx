@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { lazy, Suspense, useState, useEffect, useRef } from "react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import { FileText, MessageSquare, Layers, Target, BarChart3, Map, Network, Brain, RefreshCw, BookOpen, X, AlertTriangle, Globe, Clock, CheckCircle2, Search, Send, ChevronDown, RotateCcw, ChevronsLeft, ChevronsRight, Trash2, Mic, MicOff, Pencil, Tag, Folder } from "lucide-react";
@@ -15,6 +15,7 @@ import CustomSelect from "./CustomSelect.jsx";
 import KnowledgeGraphView from "./KnowledgeGraphView.jsx";
 import StudentCommandCenter from "./StudentCommandCenter.jsx";
 
+const StudyAnalyticsDashboard = lazy(() => import("./StudyAnalyticsDashboard.jsx"));
 
 // ─── Sub-Components ──────────────────────────────────────────────────────────
 
@@ -75,6 +76,7 @@ function SidebarNav({ activeTab, setActiveTab, onRequestLogout }) {
     { id: "flashcards", icon: Layers, label: "Flashcards" },
     { id: "quiz", icon: Target, label: "Quiz" },
     { id: "results", icon: BarChart3, label: "Results" },
+    { id: "analytics", icon: BarChart3, label: "Analytics" },
     { id: "roadmap", icon: Map, label: "Study Roadmap" },
     { id: "graph", icon: Network, label: "Knowledge Graph" },
   ];
@@ -202,6 +204,10 @@ function TopBar({ activeTab, onNavigate }) {
     results: {
       title: "Quiz Results",
       subtitle: "View your quiz history and track your progress",
+    },
+    analytics: {
+      title: "Study Analytics",
+      subtitle: "Track quiz performance, flashcard mastery, and study streaks",
     },
     roadmap: {
       title: "Study Roadmap",
@@ -2498,6 +2504,11 @@ export default function Dashboard() {
           {activeTab === "flashcards" && <FlashcardsView initialContext={flashcardsContext} />}
           {activeTab === "quiz" && <QuizView initialContext={quizContext} onLaunchRoadmap={handleLaunchRoadmap} />}
           {activeTab === "results" && <QuizResultsView onLaunchRoadmap={handleLaunchRoadmap} />}
+          {activeTab === "analytics" && (
+            <Suspense fallback={<div className="loading-text">Loading analytics…</div>}>
+              <StudyAnalyticsDashboard />
+            </Suspense>
+          )}
           {activeTab === "roadmap" && (
             <StudyRoadmapView onNavigate={setActiveTab} initialContext={roadmapContext} />
           )}
