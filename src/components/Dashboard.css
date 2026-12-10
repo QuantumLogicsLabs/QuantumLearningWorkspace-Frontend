@@ -533,6 +533,15 @@
   color: var(--color-error);
 }
 
+.upload-progress {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 12px;
+  color: var(--color-accent-purple);
+  font-size: 0.85rem;
+}
+
 /* File List Card */
 .file-list-card {
   background: var(--color-card-bg);
@@ -633,6 +642,48 @@
   border-color: var(--color-input-border-hover, var(--color-primary-purple));
 }
 
+.bulk-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0 0 14px;
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+}
+
+.select-all-documents {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.select-all-documents input,
+.document-select-checkbox {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--color-accent-purple);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.bulk-delete-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.08);
+  color: #ef4444;
+  cursor: pointer;
+}
+
+.bulk-delete-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 /* File Rows */
 .file-rows {
   display: flex;
@@ -727,6 +778,29 @@
   white-space: nowrap;
 }
 
+.document-metadata {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.document-folder,
+.document-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(124, 58, 237, 0.1);
+  color: var(--color-text-secondary);
+  font-size: 0.7rem;
+}
+
+.document-tag {
+  color: var(--color-accent-purple);
+}
+
 .file-date-text {
   font-size: 0.82rem;
   color: var(--color-text-secondary);
@@ -759,6 +833,25 @@
   color: #f59e0b;
 }
 
+.status-pill.status-failed {
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #ef4444;
+}
+
+.processing-detail {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.error-detail {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #ef4444;
+}
+
 .status-dot {
   width: 7px;
   height: 7px;
@@ -775,6 +868,10 @@
   background: #f59e0b;
   box-shadow: 0 0 6px rgba(245, 158, 11, 0.5);
   animation: statusPulse 1.2s infinite ease-in-out;
+}
+
+.failed-dot {
+  background: #ef4444;
 }
 
 @keyframes statusPulse {
@@ -2014,6 +2111,56 @@
   position: relative;
   text-align: center;
   animation: modalScaleIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.document-edit-modal {
+  max-width: 500px;
+  text-align: left;
+}
+
+.document-edit-modal .modal-title {
+  margin-bottom: 20px;
+}
+
+.document-edit-modal label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 14px 0;
+  color: var(--color-text-primary);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.document-edit-modal label span,
+.document-edit-note {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+
+.document-edit-modal input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--color-input-border);
+  border-radius: 8px;
+  background: var(--color-input-bg);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.document-edit-modal input:focus {
+  outline: 2px solid rgba(124, 58, 237, 0.35);
+  border-color: var(--color-primary-purple);
+}
+
+.document-edit-note {
+  margin: 14px 0 20px;
+}
+
+.document-save-btn {
+  background: var(--color-accent-solid);
+  border: 0;
 }
 
 @keyframes modalScaleIn {

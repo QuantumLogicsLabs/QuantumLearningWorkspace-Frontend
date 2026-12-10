@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
-import { FileText, MessageSquare, Layers, Target, BarChart3, Map, Network, Brain, RefreshCw, BookOpen, X, AlertTriangle, Globe, Clock, CheckCircle2, Search, Send, ChevronDown, RotateCcw, ChevronsLeft, ChevronsRight, Trash2, Mic, MicOff } from "lucide-react";
+import { FileText, MessageSquare, Layers, Target, BarChart3, Map, Network, Brain, RefreshCw, BookOpen, X, AlertTriangle, Globe, Clock, CheckCircle2, Search, Send, ChevronDown, RotateCcw, ChevronsLeft, ChevronsRight, Trash2, Mic, MicOff, Pencil, Tag, Folder } from "lucide-react";
 import ProfileView from "./ProfileView.jsx";
 import QuizView from "./QuizView.jsx";
 import QuizResultsView from "./QuizResultsView.jsx";
@@ -257,7 +257,7 @@ function DocumentsView({
   onLaunchFlashcards,
   onLaunchRoadmap,
 }) {
-  const { token, handle401 } = useAuth();
+  const { token, handle401, userEmail } = useAuth();
   const { showToast } = useToast();
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -269,6 +269,22 @@ function DocumentsView({
   const [uploadMsg, setUploadMsg] = useState("");
   const [uploadStatus, setUploadStatus] = useState("");
   const [previewId, setPreviewId] = useState(null);
+  const [documentMetadata, setDocumentMetadata] = useState(() => {
+    if (!userEmail) return {};
+    try {
+      return JSON.parse(localStorage.getItem(`studymind_document_metadata_${userEmail}`) || "{}");
+    } catch (err) {
+      console.error("Could not read saved document metadata", err);
+      return {};
+    }
+  });
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [editingFile, setEditingFile] = useState(null);
+  const [editingName, setEditingName] = useState("");
+  const [editingTags, setEditingTags] = useState("");
+  const [editingFolder, setEditingFolder] = useState("");
 
   // Per-document Action Loading and Error Tracking
   const [actionLoading, setActionLoading] = useState({});
@@ -286,9 +302,24 @@ function DocumentsView({
   // Search, Filter & Sort
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
+  const [folderFilter, setFolderFilter] = useState("All");
   const [sortOption, setSortOption] = useState("Newest");
 
   const API_BASE = import.meta.env.VITE_API_BASE_URL;
+  const metadataStorageKey = `studymind_document_metadata_${userEmail || "anonymous"}`;
+
+  useEffect(() => {
+    if (!userEmail) {
+      setDocumentMetadata({});
+      return;
+    }
+    try {
+      setDocumentMetadata(JSON.parse(localStorage.getItem(metadataStorageKey) || "{}"));
+    } catch (err) {
+      console.error("Could not read saved document metadata", err);
+      setDocumentMetadata({});
+    }
+  }, [metadataStorageKey, userEmail]);
 
   const getDocCleanTopic = (file) => {
     if (!file) return "Study Material";
@@ -678,6 +709,17 @@ function DocumentsView({
         if (handle401(res)) return;
         if (!res.ok) throw new Error("Failed to delete file");
         setFiles((prev) => prev.filter((f) => f.id !== uploadId));
+        setSelectedIds((prev) => prev.filter((id) => id !== uploadId));
+        const nextMetadata = { ...documentMetadata };
+        delete nextMetadata[uploadId];
+        setDocumentMetadata(nextMetadata);
+        try {
+          localStorage.setItem(metadataStorageKey, JSON.stringify(nextMetadata));
+        } catch (err) {
+          console.error("Could not update saved document metadata after deletion", err);
+          showToast("Document deleted, but its saved details could not be updated.", "error");
+          return;
+        }
         showToast(`"${filename}" deleted`, "success");
       })
       .catch((err) => {
@@ -687,6 +729,84 @@ function DocumentsView({
       .finally(() => {
         setDeletingId(null);
       });
+  }
+
+  function openDocumentEditor(file) {
+    const metadata = documentMetadata[file.id] || {};
+    setEditingFile(file);
+    setEditingName(metadata.name || file.filename);
+    setEditingTags((metadata.tags || []).join(", "));
+    setEditingFolder(metadata.folder || "");
+  }
+
+  function saveDocumentMetadata() {
+    if (!editingFile || !editingName.trim()) {
+      showToast("Document name cannot be empty.", "error");
+      return;
+    }
+
+    const tags = [...new Set(editingTags.split(",").map((tag) => tag.trim()).filter(Boolean))];
+    const nextMetadata = {
+      ...documentMetadata,
+      [editingFile.id]: {
+        name: editingName.trim(),
+        tags,
+        folder: editingFolder.trim(),
+      },
+    };
+    try {
+      localStorage.setItem(metadataStorageKey, JSON.stringify(nextMetadata));
+    } catch (err) {
+      console.error("Could not save document metadata", err);
+      showToast("Could not save document details in this browser.", "error");
+      return;
+    }
+
+    setDocumentMetadata(nextMetadata);
+    setEditingFile(null);
+    showToast("Document details saved.", "success");
+  }
+
+  async function handleBulkDelete() {
+    const selectedFiles = files.filter((file) => selectedIds.includes(file.id));
+    if (!selectedFiles.length) {
+      setBulkDeleteOpen(false);
+      return;
+    }
+
+    setBulkDeleting(true);
+    const results = await Promise.allSettled(selectedFiles.map(async (file) => {
+      const res = await fetch(`${API_BASE}/uploads/${file.id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (handle401(res)) throw new Error("Session expired");
+      if (!res.ok) throw new Error(`Failed to delete ${file.filename}`);
+      return file.id;
+    }));
+
+    const deletedIds = results
+      .filter((result) => result.status === "fulfilled")
+      .map((result) => result.value);
+    const failedCount = results.length - deletedIds.length;
+    setFiles((prev) => prev.filter((file) => !deletedIds.includes(file.id)));
+    setSelectedIds((prev) => prev.filter((id) => !deletedIds.includes(id)));
+    const nextMetadata = { ...documentMetadata };
+    deletedIds.forEach((id) => delete nextMetadata[id]);
+    setDocumentMetadata(nextMetadata);
+    try {
+      localStorage.setItem(metadataStorageKey, JSON.stringify(nextMetadata));
+    } catch (err) {
+      console.error("Could not update saved document metadata after bulk deletion", err);
+      showToast("Documents were deleted, but saved names, tags, or folders could not be updated.", "error");
+    }
+    if (failedCount) {
+      showToast(`${deletedIds.length} deleted; ${failedCount} could not be deleted.`, "error");
+    } else {
+      showToast(`${deletedIds.length} document${deletedIds.length === 1 ? "" : "s"} deleted.`, "success");
+    }
+    setBulkDeleting(false);
+    setBulkDeleteOpen(false);
   }
 
   useEffect(() => {
@@ -699,14 +819,29 @@ function DocumentsView({
   }, [token]);
 
   // Search, Filter & Sort
+  const folderOptions = [...new Set(
+    files.map((file) => documentMetadata[file.id]?.folder).filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b));
   const displayedFiles = [...files]
     .filter((file) => {
-      if (statusFilter === "All") return true;
-      return (file.status || "").toLowerCase() === statusFilter.toLowerCase();
+      const status = (file.status || "").toLowerCase();
+      const isFailed = status === "failed" || Boolean(file.last_error);
+      if (statusFilter === "Failed") return isFailed;
+      if (statusFilter !== "All" && statusFilter.toLowerCase() !== status) return false;
+      return true;
     })
-    .filter((file) =>
-      file.filename.toLowerCase().includes(searchTerm.toLowerCase())
-    )
+    .filter((file) => {
+      const folder = documentMetadata[file.id]?.folder || "";
+      return folderFilter === "All" || folder === folderFilter;
+    })
+    .filter((file) => {
+      const metadata = documentMetadata[file.id] || {};
+      const query = searchTerm.trim().toLowerCase();
+      return !query
+        || (metadata.name || file.filename).toLowerCase().includes(query)
+        || file.filename.toLowerCase().includes(query)
+        || (metadata.tags || []).some((tag) => tag.toLowerCase().includes(query));
+    })
     .sort((a, b) => {
       switch (sortOption) {
         case "Newest":
@@ -757,6 +892,12 @@ function DocumentsView({
             {uploading ? "Uploading..." : "Upload"}
           </button>
         </div>
+        {uploading && (
+          <div className="upload-progress" role="status">
+            <span className="mini-spinner"></span>
+            <span>Uploading {selectedFile?.name || "document"}…</span>
+          </div>
+        )}
         {uploadMsg && (
           <div className={`upload-msg ${uploadStatus === "error" ? "error-msg" : "success-msg"}`}>
             {uploadMsg}
@@ -777,7 +918,7 @@ function DocumentsView({
         <div className="file-controls">
           <input
             type="text"
-            placeholder="Search by filename..."
+            placeholder="Search filenames and tags..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
@@ -789,6 +930,16 @@ function DocumentsView({
               { value: "All", label: "All Status" },
               { value: "Processing", label: "Processing" },
               { value: "Ready", label: "Ready" },
+              { value: "Failed", label: "Failed" },
+            ]}
+          />
+
+          <CustomSelect
+            value={folderFilter}
+            onChange={setFolderFilter}
+            options={[
+              { value: "All", label: "All Folders" },
+              ...folderOptions.map((folder) => ({ value: folder, label: folder })),
             ]}
           />
 
@@ -802,6 +953,32 @@ function DocumentsView({
               { value: "Z-A", label: "Z-A" },
             ]}
           />
+        </div>
+
+        <div className="bulk-toolbar">
+          <label className="select-all-documents">
+            <input
+              type="checkbox"
+              checked={displayedFiles.length > 0 && displayedFiles.every((file) => selectedIds.includes(file.id))}
+              onChange={(e) => {
+                const visibleIds = displayedFiles.map((file) => file.id);
+                setSelectedIds((prev) => e.target.checked
+                  ? [...new Set([...prev, ...visibleIds])]
+                  : prev.filter((id) => !visibleIds.includes(id)));
+              }}
+            />
+            Select All
+          </label>
+          <span>{selectedIds.length} selected</span>
+          {selectedIds.length > 0 && (
+            <button
+              className="bulk-delete-btn"
+              onClick={() => setBulkDeleteOpen(true)}
+              disabled={bulkDeleting}
+            >
+              <Trash2 size={15} /> Delete selected
+            </button>
+          )}
         </div>
 
         {loading && (
@@ -835,7 +1012,10 @@ function DocumentsView({
               const isDeleting = deletingId === file.id;
               const statusRaw = (file.status || "Ready").toLowerCase();
               const isProcessing = statusRaw === "processing";
-              const displayStatus = isProcessing ? "Processing" : "Ready";
+              const isFailed = statusRaw === "failed" || Boolean(file.last_error);
+              const displayStatus = isFailed ? "Failed" : isProcessing ? "Processing" : "Ready";
+              const metadata = documentMetadata[file.id] || {};
+              const displayName = metadata.name || file.filename;
 
               const getFileType = (mime, filename) => {
                 const ext = (filename || "").split(".").pop()?.toUpperCase() || "";
@@ -862,14 +1042,31 @@ function DocumentsView({
                   className={`file-row ${isDeleting ? "deleting" : ""}`}
                 >
                   <div className="file-row-main">
+                    <input
+                      className="document-select-checkbox"
+                      type="checkbox"
+                      checked={selectedIds.includes(file.id)}
+                      onChange={(e) => setSelectedIds((prev) => e.target.checked
+                        ? [...prev, file.id]
+                        : prev.filter((id) => id !== file.id))}
+                      aria-label={`Select ${displayName}`}
+                    />
                     <div className="file-icon-box"><FileText size={20} /></div>
                     <div className="file-info">
-                      <span className="file-name-text" title={file.filename}>
-                        {file.filename}
+                      <span className="file-name-text" title={displayName}>
+                        {displayName}
                       </span>
                       <span className="file-type-text">
                         {getFileType(file.file_type, file.filename)}
                       </span>
+                      {(metadata.folder || metadata.tags?.length > 0) && (
+                        <div className="document-metadata">
+                          {metadata.folder && <span className="document-folder"><Folder size={12} /> {metadata.folder}</span>}
+                          {(metadata.tags || []).map((tag) => (
+                            <span className="document-tag" key={tag}><Tag size={11} /> {tag}</span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <span className="file-date-text">
                       {file.upload_date
@@ -878,10 +1075,12 @@ function DocumentsView({
                           })
                         : "Unknown"}                    </span>
 
-                    <div className={`status-pill ${isProcessing ? "status-processing" : "status-ready"}`}>
-                      <span className={`status-dot ${isProcessing ? "pulse-dot" : "solid-dot"}`}></span>
+                    <div className={`status-pill ${isFailed ? "status-failed" : isProcessing ? "status-processing" : "status-ready"}`}>
+                      <span className={`status-dot ${isProcessing ? "pulse-dot" : isFailed ? "failed-dot" : "solid-dot"}`}></span>
                       {displayStatus}
                     </div>
+                    {isProcessing && <span className="processing-detail">Preparing document…</span>}
+                    {isFailed && <span className="processing-detail error-detail" title={file.last_error || "Document processing failed"}>{file.last_error || "Processing failed"}</span>}
 
                     <div className="file-row-tools">
                       <button
@@ -893,6 +1092,15 @@ function DocumentsView({
                           <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z" />
                           <circle cx="12" cy="12" r="3" fill="currentColor" />
                         </svg>
+                      </button>
+
+                      <button
+                        className="btn-preview-file"
+                        onClick={() => openDocumentEditor(file)}
+                        title="Rename or organize document"
+                        aria-label={`Edit ${displayName}`}
+                      >
+                        <Pencil size={16} />
                       </button>
 
                       <button
@@ -1027,6 +1235,53 @@ function DocumentsView({
           </div>
         )}
       </div>
+
+      {bulkDeleteOpen && (
+        <div className="modal-backdrop" onClick={() => !bulkDeleting && setBulkDeleteOpen(false)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close-btn" onClick={() => setBulkDeleteOpen(false)} title="Close" disabled={bulkDeleting}>
+              <X size={18} />
+            </button>
+            <div className="modal-icon-wrap">
+              <AlertTriangle className="modal-warning-icon" size={34} strokeWidth={1.75} />
+            </div>
+            <h3 className="modal-title">Delete selected documents?</h3>
+            <p className="modal-desc">This will permanently delete {selectedIds.length} selected document{selectedIds.length === 1 ? "" : "s"}.</p>
+            <div className="modal-actions">
+              <button className="modal-btn-cancel" onClick={() => setBulkDeleteOpen(false)} disabled={bulkDeleting}>Cancel</button>
+              <button className="modal-btn-delete" onClick={handleBulkDelete} disabled={bulkDeleting}>
+                {bulkDeleting ? "Deleting…" : "Delete selected"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {editingFile && (
+        <div className="modal-backdrop" onClick={() => setEditingFile(null)}>
+          <div className="modal-card document-edit-modal" onClick={(e) => e.stopPropagation()}>
+            <button className="modal-close-btn" onClick={() => setEditingFile(null)} title="Close"><X size={18} /></button>
+            <h3 className="modal-title">Organize document</h3>
+            <label>
+              Name
+              <input value={editingName} onChange={(e) => setEditingName(e.target.value)} maxLength={255} />
+            </label>
+            <label>
+              Tags <span>Separate tags with commas</span>
+              <input value={editingTags} onChange={(e) => setEditingTags(e.target.value)} placeholder="e.g. biology, exam prep" />
+            </label>
+            <label>
+              Folder
+              <input value={editingFolder} onChange={(e) => setEditingFolder(e.target.value)} placeholder="e.g. Semester 1" maxLength={80} />
+            </label>
+            <p className="document-edit-note">Names, tags, and folders are saved in this browser for your account.</p>
+            <div className="modal-actions">
+              <button className="modal-btn-cancel" onClick={() => setEditingFile(null)}>Cancel</button>
+              <button className="modal-btn-delete document-save-btn" onClick={saveDocumentMetadata}>Save details</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Delete Confirmation Modal */}
       {fileToDelete && (
